@@ -199,11 +199,24 @@
   function saveArchive(payload, source, extra) {
     var s;
     try { s = JSON.stringify(payload); } catch (e) { s = ''; }
-    var rec = { json: s, savedAt: Date.now(), source: source, built: payload.built_at || '', bytes: s.length };
-    if (extra) { rec.driveUpdated = extra.driveUpdated || ''; rec.driveSize = String(extra.driveSize || ''); }
+    var rec = { json: s, savedAt: Date.now(), source: source, built: payload.built_at || '', bytes: byteLen(s) };
+    if (extra) { rec.driveUpdated = extra.driveUpdated || ''; rec.driveSize = String(extra.driveSize || ''); rec.driveBytes = byteLen(s); }
     memRec = rec;
     if (!idbBroken) return idbSet(REC, rec).catch(function () { idbBroken = true; });
     return Promise.resolve();
+  }
+
+  /* 문자열을 UTF-8 바이트 수로 — 드라이브가 알려 주는 파일 크기와 같은 기준 */
+  function byteLen(s) {
+    s = String(s || '');
+    try { return new Blob([s]).size; } catch (e) {
+      var n = 0;
+      for (var i = 0; i < s.length; i++) {
+        var c = s.charCodeAt(i);
+        n += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c <= 0xdbff) ? 4 : 3;
+      }
+      return n;
+    }
   }
 
   /* ── 데이터 적용 ──────────────────────────────────────── */
@@ -247,7 +260,11 @@
     }
     if (S.month !== 'all' && MONTHS.indexOf(S.month) < 0) S.month = 'all';
     if (S.year !== 'all' && YEARS.indexOf(S.year) < 0) S.year = 'all';
-    S.q = ''; var qi = $('#q'); if (qi) qi.value = '';
+    /* 동기화로 새 데이터를 받아도 보고 있던 검색어는 그대로 둔다 */
+    if (!first) {
+      var qi = $('#q');
+      if (qi && qi.value !== S.q) qi.value = S.q;
+    }
 
     renderShell();
     $('#setupPanel').hidden = true;
@@ -816,8 +833,12 @@
     if (!opts.silent) { setState('확인하는 중…'); $('#btnSync').disabled = true; }
     return bridgeInfo().then(function (info) {
       var up = (info && info.updated) || '', sz = String((info && info.size) || '');
-      var same = DATA && lastMeta && lastMeta.driveUpdated && up &&
-        lastMeta.driveUpdated === up && String(lastMeta.driveSize || '') === sz;
+      /* 수정 시각이 같으면 같은 파일이다. 시각이 없을 때만 바이트 크기로 비교한다.
+         (정보 쪽 크기와 내려받은 본문 크기는 단위가 달랐다 — 이제 둘 다 바이트 기준) */
+      var same = !!(DATA && lastMeta && up && (
+        (lastMeta.driveUpdated && lastMeta.driveUpdated === up) ||
+        (!lastMeta.driveUpdated && sz && String(lastMeta.driveBytes || lastMeta.driveSize || '') === sz)
+      ));
       if (same) {
         lsSet(LS_SYNC, String(Date.now()));
         setState('최신 상태 · ' + nowText(), 'ok');

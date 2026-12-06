@@ -33,7 +33,7 @@ function doPost(e) {
       ok: true,
       name: file.getName(),
       updated: file.getLastUpdated().toISOString(),
-      size: text.length,
+      size: file.getSize(),   // 바이트 수(파일 크기). info_()와 같은 기준이어야 앱이 '이미 최신'을 알아본다
       text: text
     });
   } catch (err) {
@@ -61,7 +61,7 @@ function info_() {
     app: 'neis-y-archive',
     name: file.getName(),
     updated: file.getLastUpdated().toISOString(),
-    size: file.getSize()
+    size: file.getSize()   // 바이트 수(파일 크기). get 과 같은 기준
   };
 }
 
